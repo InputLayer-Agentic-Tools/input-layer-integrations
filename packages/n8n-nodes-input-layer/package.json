@@ -1,0 +1,59 @@
+{
+	"name": "n8n-nodes-input-layer",
+	"version": "0.1.0",
+	"description": "n8n nodes for Input Layer: send an interview to a person, wait for the answers and use them in your workflow",
+	"license": "MIT",
+	"homepage": "https://input-layer.com",
+	"keywords": [
+		"n8n-community-node-package",
+		"input-layer",
+		"interview",
+		"form",
+		"human-in-the-loop"
+	],
+	"author": {
+		"name": "Input Layer",
+		"email": "16827584+lostan@users.noreply.github.com"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/lostan/input-layer-integrations.git",
+		"directory": "packages/n8n-nodes-input-layer"
+	},
+	"scripts": {
+		"build": "n8n-node build",
+		"dev": "n8n-node dev",
+		"lint": "n8n-node lint",
+		"lint:fix": "n8n-node lint --fix",
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit",
+		"release": "n8n-node release",
+		"prepublishOnly": "n8n-node prerelease"
+	},
+	"files": [
+		"dist",
+		"!dist/*.tsbuildinfo"
+	],
+	"n8n": {
+		"n8nNodesApiVersion": 1,
+		"strict": true,
+		"credentials": [
+			"dist/credentials/InputLayerApi.credentials.js"
+		],
+		"nodes": [
+			"dist/nodes/InputLayer/InputLayer.node.js",
+			"dist/nodes/InputLayerTrigger/InputLayerTrigger.node.js"
+		]
+	},
+	"devDependencies": {
+		"@n8n/node-cli": "1.7.4",
+		"eslint": "9.32.0",
+		"prettier": "3.6.2",
+		"release-it": "^21.1.0",
+		"typescript": "5.9.2",
+		"vitest": "^3.2.4"
+	},
+	"peerDependencies": {
+		"n8n-workflow": "*"
+	}
+}

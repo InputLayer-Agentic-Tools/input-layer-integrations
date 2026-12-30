@@ -1,0 +1,183 @@
+import type {
+	IDataObject,
+	IExecuteFunctions,
+	ILoadOptionsFunctions,
+	INodeExecutionData,
+	INodeType,
+	INodeTypeDescription,
+	IWebhookFunctions,
+	IWebhookResponseData,
+	JsonObject,
+	ResourceMapperFields,
+} from 'n8n-workflow';
+import { NodeApiError, NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
+
+import { apiRequest, searchModels, type ModelDetails } from './GenericFunctions';
+import { initialValueFields, initialValuesFor } from './initialValues';
+import { properties, WAIT_OPERATION } from './properties';
+
+/** The notice of the expiry arrives minutes after the deadline, and is repeated for a while when it fails. */
+const WAIT_MARGIN_MS = 2 * 60 * 60 * 1000;
+const FINISHED = ['completed', 'expired'];
+
+function interviewPath(id: unknown): string {
+	return `/interview_requests/${encodeURIComponent(String(id).trim())}`;
+}
+
+/** In a test of the workflow, reading the answers does not count as collecting them. */
+async function getInterview(
+	context: IExecuteFunctions | IWebhookFunctions,
+	id: unknown,
+	itemIndex = 0,
+): Promise<IDataObject> {
+	const qs = context.getMode() === 'manual' ? { preview: 'true' } : undefined;
+	return await apiRequest(context, 'GET', interviewPath(id), { qs, itemIndex });
+}
+
+async function createInterview(
+	context: IExecuteFunctions,
+	itemIndex: number,
+): Promise<IDataObject> {
+	const modelId = context.getNodeParameter('model', itemIndex, '', {
+		extractValue: true,
+	}) as string;
+	const people = context.getNodeParameter('respondents.respondent', itemIndex, []) as Array<{
+		name: string;
+		email: string;
+	}>;
+	const respondents = people.map(({ name, email }) => ({ name, ...(email ? { email } : {}) }));
+	if (!respondents.length) {
+		throw new NodeOperationError(context.getNode(), 'Add at least one respondent', { itemIndex });
+	}
+
+	const unit = context.getNodeParameter('expiryUnit', itemIndex) as string;
+	const values = context.getNodeParameter(
+		'initialValues.value',
+		itemIndex,
+		null,
+	) as IDataObject | null;
+	const extra = context.getNodeParameter('additionalFields', itemIndex, {}) as IDataObject;
+	const body: IDataObject = {
+		model_id: Number(modelId),
+		[`expires_in_${unit}`]: context.getNodeParameter('expiresAfter', itemIndex) as number,
+		...(respondents.length > 1
+			? { interviews: respondents.map((respondent) => ({ respondent })) }
+			: { respondent: respondents[0] }),
+		...Object.fromEntries(Object.entries(extra).filter(([, value]) => value !== '')),
+	};
+	if (values && Object.keys(values).length) {
+		const model = await apiRequest<ModelDetails>(context, 'GET', `/models/${modelId}`, {
+			itemIndex,
+		});
+		body.initial_values = initialValuesFor(model, values);
+	}
+	return await apiRequest(context, 'POST', '/interview_requests', { body, itemIndex });
+}
+
+async function waitForInterview(context: IExecuteFunctions): Promise<INodeExecutionData[][]> {
+	if (context.getInputData().length > 1) {
+		throw new NodeOperationError(context.getNode(), 'This step waits for one interview at a time', {
+			description:
+				'The whole workflow pauses while it waits. Use Loop Over Items with a batch size of 1, or the Input Layer Trigger in another workflow.',
+		});
+	}
+
+	const id = context.getNodeParameter('interviewId', 0);
+	const interview = await getInterview(context, id);
+	if (FINISHED.includes(interview.status as string)) {
+		return [[{ json: interview, pairedItem: { item: 0 } }]];
+	}
+
+	await apiRequest(context, 'POST', `${interviewPath(id)}/callback`, {
+		body: { callback_url: context.getSignedResumeUrl(), source: 'n8n' },
+	});
+	const deadline = new Date(interview.expires_at as string).getTime();
+	await context.putExecutionToWait(new Date(Math.max(deadline, Date.now()) + WAIT_MARGIN_MS));
+	return [context.getInputData()];
+}
+
+export class InputLayer implements INodeType {
+	description: INodeTypeDescription = {
+		displayName: 'Input Layer',
+		name: 'inputLayer',
+		icon: {
+			light: 'file:../../icons/input-layer.svg',
+			dark: 'file:../../icons/input-layer.dark.svg',
+		},
+		group: ['output'],
+		version: [1],
+		subtitle:
+			'={{ { create: "Create Interview", get: "Get Interview", sendAndWait: "Wait for Interview" }[$parameter["operation"]] }}',
+		description: 'Send interviews to people and use their answers',
+		defaults: { name: 'Input Layer' },
+		usableAsTool: true,
+		inputs: [NodeConnectionTypes.Main],
+		outputs: [NodeConnectionTypes.Main],
+		credentials: [{ name: 'inputLayerApi', required: true }],
+		webhooks: [
+			{
+				name: 'default',
+				httpMethod: 'POST',
+				responseMode: 'onReceived',
+				path: '={{ $nodeId }}',
+				restartWebhook: true,
+				isFullPath: true,
+			},
+		],
+		properties,
+	};
+
+	methods = {
+		listSearch: { searchModels },
+		resourceMapping: {
+			async getInitialValueFields(this: ILoadOptionsFunctions): Promise<ResourceMapperFields> {
+				const modelId = this.getNodeParameter('model', '', { extractValue: true }) as string;
+				if (!modelId) return { fields: [] };
+
+				const model = await apiRequest<ModelDetails>(this, 'GET', `/models/${modelId}`);
+				return { fields: initialValueFields(model) };
+			},
+		},
+	};
+
+	async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
+		const operation = this.getNodeParameter('operation', 0) as string;
+		if (operation === WAIT_OPERATION) return await waitForInterview(this);
+
+		const results: INodeExecutionData[] = [];
+		for (let item = 0; item < this.getInputData().length; item++) {
+			try {
+				const json =
+					operation === 'create'
+						? await createInterview(this, item)
+						: await getInterview(this, this.getNodeParameter('interviewId', item), item);
+				results.push({ json, pairedItem: { item } });
+			} catch (error) {
+				if (this.continueOnFail()) {
+					results.push({ json: { error: (error as Error).message }, pairedItem: { item } });
+					continue;
+				}
+				if (error instanceof NodeOperationError)
+					throw new NodeOperationError(this.getNode(), error);
+
+				throw new NodeApiError(this.getNode(), error as JsonObject);
+			}
+		}
+		return [results];
+	}
+
+	/** Without workflowData the execution goes on waiting: a late notice of another interview does not continue it. */
+	async webhook(this: IWebhookFunctions): Promise<IWebhookResponseData> {
+		const { data } = this.getBodyData() as { data?: { interview_request_id?: number } };
+		const id = this.getNodeParameter('interviewId') as string | number;
+		if (String(data?.interview_request_id) !== String(id).trim()) {
+			return { webhookResponse: { ignored: true } };
+		}
+
+		const interview = await getInterview(this, id);
+		if (!FINISHED.includes(interview.status as string))
+			return { webhookResponse: { ignored: true } };
+
+		return { workflowData: [[{ json: interview, pairedItem: { item: 0 } }]] };
+	}
+}
