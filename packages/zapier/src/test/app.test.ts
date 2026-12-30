@@ -206,10 +206,10 @@ describe('Wait for Interview', () => {
 		});
 	});
 
-	it('does not wait when the interview has finished', async () => {
-		api.reset({ 'GET /interview_requests/9': { body: finished } });
+	it.each(['completed', 'expired', 'canceled'])('does not wait when it is %s', async (status) => {
+		api.reset({ 'GET /interview_requests/9': { body: { ...finished, status } } });
 
-		expect(await run(perform, { inputData })).toEqual(finished);
+		expect(await run(perform, { inputData })).toEqual({ ...finished, status });
 		expect(api.routes()).toEqual(['GET /interview_requests/9']);
 	});
 
@@ -258,6 +258,39 @@ describe('Get Interview', () => {
 	});
 });
 
+describe('Cancel Interview', () => {
+	const { perform } = app.creates.cancel_interview.operation;
+
+	it('cancels it', async () => {
+		const canceled = { id: 9, status: 'canceled' };
+		api.reset({ 'POST /interview_requests/9/cancel': { body: canceled } });
+
+		expect(await run(perform, { inputData: { interview_id: 9 } })).toEqual(canceled);
+	});
+
+	it('explains why it cannot be canceled', async () => {
+		api.reset({
+			'POST /interview_requests/9/cancel': { status: 409, body: { message: 'Everyone finished' } },
+		});
+
+		await expect(run(perform, { inputData: { interview_id: 9 } })).rejects.toThrow(
+			'Everyone finished',
+		);
+	});
+});
+
+describe('Find Interviews', () => {
+	it('finds the ones of the status and the model', async () => {
+		api.reset({ 'GET /interview_requests': { body: { interview_requests: [{ id: 9 }] } } });
+		const { perform } = app.searches.find_interviews.operation;
+
+		expect(await run(perform, { inputData: { status: 'canceled', model_id: 7 } })).toEqual([
+			{ id: 9 },
+		]);
+		expect(api.calls[0]?.query).toEqual({ status: 'canceled', model_id: '7' });
+	});
+});
+
 describe('triggers', () => {
 	const { performSubscribe, performUnsubscribe, perform, performList } =
 		app.triggers.interview_completed.operation;
@@ -296,6 +329,22 @@ describe('triggers', () => {
 			model_id: 7,
 		});
 		expect(api.routes()[1]).toBe('DELETE /webhook_subscriptions/5');
+	});
+
+	it('has one trigger for each way to finish', async () => {
+		api.reset({ 'POST /webhook_subscriptions': { status: 201, body: { id: 5 } } });
+		for (const status of ['completed', 'expired', 'canceled']) {
+			await run(app.triggers[`interview_${status}`].operation.performSubscribe, {
+				targetUrl: 'https://hooks.zapier.com/1',
+				inputData: {},
+			});
+		}
+
+		expect(api.calls.map(({ body }) => body?.events)).toEqual([
+			['interview_request.completed'],
+			['interview_request.expired'],
+			['interview_request.canceled'],
+		]);
 	});
 
 	it('starts the Zap with the answers', async () => {

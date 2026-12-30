@@ -29,7 +29,7 @@ export class InputLayerTrigger implements INodeType {
 		group: ['trigger'],
 		version: [1],
 		subtitle: '={{ $parameter["events"].map((event) => event.split(".")[1]).join(", ") }}',
-		description: 'Starts the workflow when an interview is completed or expires',
+		description: 'Starts the workflow when an interview is completed, expires or is canceled',
 		defaults: { name: 'Input Layer Trigger' },
 		inputs: [],
 		outputs: [NodeConnectionTypes.Main],
@@ -52,6 +52,12 @@ export class InputLayerTrigger implements INodeType {
 				required: true,
 				default: ['interview_request.completed'],
 				options: [
+					{
+						name: 'Interview Canceled',
+						value: 'interview_request.canceled',
+						description:
+							'Somebody canceled it in Input Layer or in a workflow. It has the answers of who finished.',
+					},
 					{
 						name: 'Interview Completed',
 						value: 'interview_request.completed',

@@ -2,9 +2,14 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { defineTrigger, type Bundle, type ZObject } from 'zapier-platform-core';
 
-import { BASE_URL, getInterview, INTERVIEW_SAMPLE, sampleOf, type Interview } from '../api.js';
-
-type Status = 'completed' | 'expired';
+import {
+	BASE_URL,
+	getInterview,
+	INTERVIEW_SAMPLE,
+	sampleOf,
+	type FinalStatus,
+	type Interview,
+} from '../api.js';
 
 interface Notice {
 	data?: { interview_request_id?: number };
@@ -30,7 +35,7 @@ export function isSigned(bundle: Bundle): boolean {
 	return expected.length === received.length && timingSafeEqual(expected, received);
 }
 
-async function listSamples(z: ZObject, bundle: Bundle, status: Status): Promise<Interview[]> {
+async function listSamples(z: ZObject, bundle: Bundle, status: FinalStatus): Promise<Interview[]> {
 	const modelId = bundle.inputData.model_id;
 	const { data } = await z.request<{ interview_requests: Array<{ id: number }> }>({
 		url: `${BASE_URL}/interview_requests`,
@@ -43,7 +48,7 @@ async function listSamples(z: ZObject, bundle: Bundle, status: Status): Promise<
 	return modelId ? [{ ...(await sampleOf(z, modelId)), status }] : [];
 }
 
-function interviewTrigger(status: Status, label: string, description: string) {
+function interviewTrigger(status: FinalStatus, label: string, description: string) {
 	return defineTrigger({
 		key: `interview_${status}`,
 		noun: 'Interview',
@@ -107,4 +112,10 @@ export const interviewExpired = interviewTrigger(
 	'expired',
 	'Interview Expired',
 	'Triggers when the deadline of an interview passes before everyone answers.',
+);
+
+export const interviewCanceled = interviewTrigger(
+	'canceled',
+	'Interview Canceled',
+	'Triggers when somebody cancels an interview in Input Layer or in a Zap.',
 );

@@ -24,10 +24,12 @@ n8n needs a public `https` address for **Wait for Interview** and for the trigge
 | Operation              | What it does                                                                                                                                                 |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Create Interview**   | Creates the interview from a model and returns `interview_url`, the link for the person. With more than one respondent, each one has a link in `interviews`. |
-| **Wait for Interview** | Pauses the workflow until the interview is completed or expires, then returns the answers.                                                                   |
+| **Wait for Interview** | Pauses the workflow until the interview is completed, expires or is canceled, then returns the answers.                                                      |
 | **Get Interview**      | Returns the status, and the answers when the interview is finished.                                                                                          |
+| **Cancel Interview**   | Closes the links of an interview that is no longer needed. It cannot be undone, and the interviews of who did not finish go back to the plan.                |
+| **Find Interviews**    | Lists the interviews created with the same API key, by status or model, without the answers.                                                                 |
 
-**Input Layer Trigger** starts a workflow when an interview is completed or expires. It receives every interview created with the same API key.
+**Input Layer Trigger** starts a workflow when an interview is completed, expires or is canceled. It receives every interview created with the same API key.
 
 Input Layer sends no email. Send the link with the node that you prefer, such as Gmail, Slack or WhatsApp.
 
@@ -40,7 +42,7 @@ Input Layer sends no email. Send the link with the node that you prefer, such as
 3. **Wait for Interview**: in **Interview ID**, use `{{ $('Create an interview').item.json.id }}`.
 4. Use the answers by the label of the question: `{{ $json.answers_by_label.city.answer }}`.
 
-An expired interview also continues the workflow. Check `{{ $json.status }}`, which is `completed` or `expired`.
+An expired or canceled interview also continues the workflow. Check `{{ $json.status }}`, which is `completed`, `expired` or `canceled`.
 
 ### Many people at once
 

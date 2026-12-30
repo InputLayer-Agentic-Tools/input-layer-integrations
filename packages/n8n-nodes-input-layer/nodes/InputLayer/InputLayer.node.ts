@@ -18,7 +18,7 @@ import { properties, WAIT_OPERATION } from './properties';
 
 /** The notice of the expiry arrives minutes after the deadline, and is repeated for a while when it fails. */
 const WAIT_MARGIN_MS = 2 * 60 * 60 * 1000;
-const FINISHED = ['completed', 'expired'];
+const FINISHED = ['completed', 'expired', 'canceled'];
 
 function interviewPath(id: unknown): string {
 	return `/interview_requests/${encodeURIComponent(String(id).trim())}`;
@@ -74,6 +74,63 @@ async function createInterview(
 	return await apiRequest(context, 'POST', '/interview_requests', { body, itemIndex });
 }
 
+async function cancelInterview(
+	context: IExecuteFunctions,
+	itemIndex: number,
+): Promise<IDataObject> {
+	const id = context.getNodeParameter('interviewId', itemIndex);
+	return await apiRequest(context, 'POST', `${interviewPath(id)}/cancel`, { itemIndex });
+}
+
+async function findInterviews(
+	context: IExecuteFunctions,
+	itemIndex: number,
+): Promise<IDataObject[]> {
+	const limit = context.getNodeParameter('returnAll', itemIndex, false)
+		? Infinity
+		: (context.getNodeParameter('limit', itemIndex) as number);
+	const status = context.getNodeParameter('status', itemIndex, '') as string;
+	const modelId = context.getNodeParameter('modelFilter', itemIndex, '', {
+		extractValue: true,
+	}) as string;
+
+	const found: IDataObject[] = [];
+	let page: number | undefined = 1;
+	while (page && found.length < limit) {
+		const answer: { interview_requests: IDataObject[]; next_page?: number } = await apiRequest(
+			context,
+			'GET',
+			'/interview_requests',
+			{
+				qs: { page, ...(status ? { status } : {}), ...(modelId ? { model_id: modelId } : {}) },
+				itemIndex,
+			},
+		);
+		found.push(...answer.interview_requests);
+		page = answer.next_page;
+	}
+	return found.slice(0, limit);
+}
+
+async function runOperation(
+	context: IExecuteFunctions,
+	operation: string,
+	itemIndex: number,
+): Promise<IDataObject[]> {
+	switch (operation) {
+		case 'create':
+			return [await createInterview(context, itemIndex)];
+		case 'cancel':
+			return [await cancelInterview(context, itemIndex)];
+		case 'find':
+			return await findInterviews(context, itemIndex);
+		default:
+			return [
+				await getInterview(context, context.getNodeParameter('interviewId', itemIndex), itemIndex),
+			];
+	}
+}
+
 async function waitForInterview(context: IExecuteFunctions): Promise<INodeExecutionData[][]> {
 	if (context.getInputData().length > 1) {
 		throw new NodeOperationError(context.getNode(), 'This step waits for one interview at a time', {
@@ -107,7 +164,7 @@ export class InputLayer implements INodeType {
 		group: ['output'],
 		version: [1],
 		subtitle:
-			'={{ { create: "Create Interview", get: "Get Interview", sendAndWait: "Wait for Interview" }[$parameter["operation"]] }}',
+			'={{ { cancel: "Cancel Interview", create: "Create Interview", find: "Find Interviews", get: "Get Interview", sendAndWait: "Wait for Interview" }[$parameter["operation"]] }}',
 		description: 'Send interviews to people and use their answers',
 		defaults: { name: 'Input Layer' },
 		usableAsTool: true,
@@ -147,11 +204,8 @@ export class InputLayer implements INodeType {
 		const results: INodeExecutionData[] = [];
 		for (let item = 0; item < this.getInputData().length; item++) {
 			try {
-				const json =
-					operation === 'create'
-						? await createInterview(this, item)
-						: await getInterview(this, this.getNodeParameter('interviewId', item), item);
-				results.push({ json, pairedItem: { item } });
+				const found = await runOperation(this, operation, item);
+				results.push(...found.map((json) => ({ json, pairedItem: { item } })));
 			} catch (error) {
 				if (this.continueOnFail()) {
 					results.push({ json: { error: (error as Error).message }, pairedItem: { item } });
