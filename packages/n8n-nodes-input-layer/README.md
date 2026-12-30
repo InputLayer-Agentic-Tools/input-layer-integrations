@@ -1,4 +1,4 @@
-# n8n-nodes-input-layer
+# @input-layer/n8n-nodes-input-layer
 
 [n8n](https://n8n.io) community nodes for [Input Layer](https://input-layer.com): send an interview to a person, wait for the answers and use them in your workflow.
 

@@ -1,0 +1,31 @@
+{
+	"name": "input-layer-zapier",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Zapier integration of Input Layer",
+	"license": "MIT",
+	"type": "module",
+	"exports": "./dist/index.js",
+	"engines": {
+		"node": ">=22"
+	},
+	"scripts": {
+		"build": "rimraf dist build && tsc",
+		"_zapier-build": "npm run build",
+		"typecheck": "tsc --noEmit",
+		"test": "vitest run",
+		"format": "prettier --write src package.json README.md",
+		"format:check": "prettier --check src package.json README.md",
+		"validate": "npm run build && node scripts/validate.js"
+	},
+	"dependencies": {
+		"zapier-platform-core": "19.4.0"
+	},
+	"devDependencies": {
+		"prettier": "3.6.2",
+		"rimraf": "^6.0.1",
+		"typescript": "5.9.2",
+		"vitest": "^3.2.4",
+		"zapier-platform-schema": "19.4.0"
+	}
+}

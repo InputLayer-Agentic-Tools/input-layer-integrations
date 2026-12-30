@@ -1,17 +1,17 @@
 {
-	"node": "n8n-nodes-input-layer.inputLayer",
+	"node": "@input-layer/n8n-nodes-input-layer.inputLayer",
 	"nodeVersion": "1.0",
 	"codexVersion": "1.0",
 	"categories": ["Communication", "Productivity"],
 	"resources": {
 		"credentialDocumentation": [
 			{
-				"url": "https://github.com/lostan/input-layer-integrations/tree/main/packages/n8n-nodes-input-layer#credentials"
+				"url": "https://github.com/InputLayer-Agentic-Tools/input-layer-integrations/tree/main/packages/n8n-nodes-input-layer#credentials"
 			}
 		],
 		"primaryDocumentation": [
 			{
-				"url": "https://github.com/lostan/input-layer-integrations/tree/main/packages/n8n-nodes-input-layer"
+				"url": "https://github.com/InputLayer-Agentic-Tools/input-layer-integrations/tree/main/packages/n8n-nodes-input-layer"
 			}
 		]
 	}
