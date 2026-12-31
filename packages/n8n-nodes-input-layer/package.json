@@ -1,6 +1,6 @@
 {
 	"name": "@input-layer/n8n-nodes-input-layer",
-	"version": "0.1.0",
+	"version": "1.0.1",
 	"description": "n8n nodes for Input Layer: send an interview to a person, wait for the answers and use them in your workflow",
 	"license": "MIT",
 	"homepage": "https://input-layer.com",
@@ -34,6 +34,19 @@
 		"dist",
 		"!dist/*.tsbuildinfo"
 	],
+	"publishConfig": {
+		"access": "public"
+	},
+	"release-it": {
+		"git": {
+			"tagName": "n8n-v${version}",
+			"tagMatch": "n8n-v*"
+		}
+	},
+	"auto-changelog": {
+		"tagPrefix": "n8n-v",
+		"appendGitLog": "-- ."
+	},
 	"n8n": {
 		"n8nNodesApiVersion": 1,
 		"strict": true,
