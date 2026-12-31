@@ -17,7 +17,7 @@ export class InputLayerApi implements ICredentialType {
 	};
 
 	documentationUrl =
-		'https://github.com/lostan/input-layer-integrations/tree/main/packages/n8n-nodes-input-layer#credentials';
+		'https://github.com/InputLayer-Agentic-Tools/input-layer-integrations/tree/main/packages/n8n-nodes-input-layer#credentials';
 
 	properties: INodeProperties[] = [
 		{

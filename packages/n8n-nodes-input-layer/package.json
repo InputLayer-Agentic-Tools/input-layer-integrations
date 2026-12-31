@@ -1,5 +1,5 @@
 {
-	"name": "n8n-nodes-input-layer",
+	"name": "@input-layer/n8n-nodes-input-layer",
 	"version": "0.1.0",
 	"description": "n8n nodes for Input Layer: send an interview to a person, wait for the answers and use them in your workflow",
 	"license": "MIT",
@@ -17,7 +17,7 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/lostan/input-layer-integrations.git",
+		"url": "git+https://github.com/InputLayer-Agentic-Tools/input-layer-integrations.git",
 		"directory": "packages/n8n-nodes-input-layer"
 	},
 	"scripts": {
