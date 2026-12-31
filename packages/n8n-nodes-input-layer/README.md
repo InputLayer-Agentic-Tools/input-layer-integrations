@@ -15,19 +15,19 @@ Follow the [installation guide](https://docs.n8n.io/integrations/community-nodes
 
 ## Before you start
 
-**Interview Model** lists the models with the tag `published` in Input Layer.
+**Create Interview** sends a model of your team or questions written in the step. **Interview Model** lists the models with the tag `published` in Input Layer.
 
 n8n needs a public `https` address for **Wait for Interview** and for the trigger. Without one, such as in a local n8n, use **Get Interview** to check the interview.
 
 ## Operations
 
-| Operation              | What it does                                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Create Interview**   | Creates the interview from a model and returns `interview_url`, the link for the person. With more than one respondent, each one has a link in `interviews`. |
-| **Wait for Interview** | Pauses the workflow until the interview is completed, expires or is canceled, then returns the answers.                                                      |
-| **Get Interview**      | Returns the status, and the answers when the interview is finished.                                                                                          |
-| **Cancel Interview**   | Closes the links of an interview that is no longer needed. It cannot be undone, and the interviews of who did not finish go back to the plan.                |
-| **Find Interviews**    | Lists the interviews created with the same API key, by status or model, without the answers.                                                                 |
+| Operation              | What it does                                                                                                                                                                        |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Create Interview**   | Creates the interview from a model or from your questions and returns `interview_url`, the link for the person. With more than one respondent, each one has a link in `interviews`. |
+| **Wait for Interview** | Pauses the workflow until the interview is completed, expires or is canceled, then returns the answers.                                                                             |
+| **Get Interview**      | Returns the status, and the answers when the interview is finished.                                                                                                                 |
+| **Cancel Interview**   | Closes the links of an interview that is no longer needed. It cannot be undone, and the interviews of who did not finish go back to the plan.                                       |
+| **Find Interviews**    | Lists the interviews created with the same API key, by status or model, without the answers.                                                                                        |
 
 **Input Layer Trigger** starts a workflow when an interview is completed, expires or is canceled. It receives every interview created with the same API key.
 
@@ -43,6 +43,27 @@ Input Layer sends no email. Send the link with the node that you prefer, such as
 4. Use the answers by the label of the question: `{{ $json.answers_by_label.city.answer }}`.
 
 An expired or canceled interview also continues the workflow. Check `{{ $json.status }}`, which is `completed`, `expired` or `canceled`.
+
+### Let an AI agent write the questions
+
+In **Create Interview**, set **Questions From** to **This Step**. **Questions** is a JSON list, and its help text describes the format:
+
+```json
+[
+	{ "type": "YN", "label": "certified", "question": "Do you have a quality certificate?" },
+	{
+		"type": "FILE",
+		"label": "certificate",
+		"question": "Send it, please",
+		"show_if": { "label": "certified", "value": true }
+	}
+]
+```
+
+- **The workflow waits for the answers:** an AI step writes the list, and **Questions** reads it with an expression, such as `{{ $json.output.questions }}`. Then send the link and use **Wait for Interview**, as above.
+- **The agent decides when to ask:** connect **Input Layer** to the AI Agent as a tool, and let the model define **Title**, **Questions** and the respondent. The agent gets the link. Receive the answers in another workflow, with **Input Layer Trigger**.
+
+If something is wrong with the questions, no interview is created. The error lists every problem, and an agent gets it as `error` and `fix`, to correct them and try again.
 
 ### Many people at once
 

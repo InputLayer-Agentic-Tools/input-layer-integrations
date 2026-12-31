@@ -4,6 +4,26 @@ import type { INodeProperties } from 'n8n-workflow';
 export const WAIT_OPERATION = 'sendAndWait';
 
 const forOperation = (...operation: string[]) => ({ show: { operation } });
+const forCreateFrom = (source: string) => ({ show: { operation: ['create'], source: [source] } });
+
+const QUESTIONS_EXAMPLE = JSON.stringify(
+	[
+		{ type: 'ST', label: 'company', question: 'What is the name of the company?', required: true },
+		{ type: 'MUL', label: 'size', question: 'How many employees?', options: ['1-10', '11+'] },
+	],
+	null,
+	2,
+);
+
+/** An AI agent that fills in the field reads this text too, so it has the whole format. */
+const QUESTIONS_HELP = [
+	'JSON list of questions, in order. Each one has type, label (unique, in snake_case) and question (the text that the person reads), and optionally description and required.',
+	'Types: ST short text, LT long text, NUM number, PERCENT percentage, CASH amount of money, DATE date, YN yes or no, MUL multiple choice, FILE file, MSG text without an answer.',
+	'MUL needs options, a list of 2 or more texts, and accepts allowMultipleItems.',
+	'NUM, PERCENT, CASH and DATE accept limInf and limSup.',
+	'show_if, such as {"label": "certified", "value": true}, shows a question only after that answer to an earlier YN or MUL question.',
+	'To group the questions by subject, send a list of blocks instead, each with name and questions.',
+].join(' ');
 
 export const modelLocator: INodeProperties = {
 	displayName: 'Interview Model',
@@ -73,7 +93,60 @@ export const properties: INodeProperties[] = [
 		],
 		default: 'create',
 	},
-	{ ...modelLocator, displayOptions: forOperation('create') },
+	{
+		displayName: 'Questions From',
+		name: 'source',
+		type: 'options',
+		noDataExpression: true,
+		options: [
+			{
+				name: 'Published Model',
+				value: 'model',
+				description: 'Send an interview that your team published in Input Layer',
+			},
+			{
+				name: 'This Step',
+				value: 'questions',
+				description: 'Send questions written here, by a previous step or by an AI agent',
+			},
+		],
+		default: 'model',
+		displayOptions: forOperation('create'),
+	},
+	{ ...modelLocator, displayOptions: forCreateFrom('model') },
+	{
+		displayName: 'Title',
+		name: 'title',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'e.g. Supplier registration',
+		displayOptions: forCreateFrom('questions'),
+		description: 'Short title of the interview, in its language. The person may see it.',
+	},
+	{
+		displayName: 'Questions',
+		name: 'questions',
+		type: 'json',
+		typeOptions: { rows: 10 },
+		default: QUESTIONS_EXAMPLE,
+		required: true,
+		displayOptions: forCreateFrom('questions'),
+		description: QUESTIONS_HELP,
+	},
+	{
+		displayName: 'Language',
+		name: 'language',
+		type: 'options',
+		options: [
+			{ name: 'English', value: 'en' },
+			{ name: 'Portuguese (Brazil)', value: 'pt-BR' },
+		],
+		default: 'en',
+		displayOptions: forCreateFrom('questions'),
+		description:
+			'Language of the buttons, messages and dates. Write the questions in the same one.',
+	},
 	{
 		displayName: 'Respondents',
 		name: 'respondents',
@@ -84,7 +157,7 @@ export const properties: INodeProperties[] = [
 		required: true,
 		displayOptions: forOperation('create'),
 		description:
-			'Who answers. Add more than one only when the model has a part for each person, in the order of the model. To send the same questions to several people, use one item for each.',
+			'Who answers. Add more than one only when a published model has a part for each person, in the order of the model. To send the same questions to several people, use one item for each.',
 		options: [
 			{
 				displayName: 'Respondent',
@@ -137,7 +210,7 @@ export const properties: INodeProperties[] = [
 		type: 'resourceMapper',
 		noDataExpression: true,
 		default: { mappingMode: 'defineBelow', value: null },
-		displayOptions: forOperation('create'),
+		displayOptions: forCreateFrom('model'),
 		description: 'Questions that open already filled in. The person can change them.',
 		typeOptions: {
 			loadOptionsDependsOn: ['model.value'],
@@ -172,6 +245,7 @@ export const properties: INodeProperties[] = [
 				name: 'title',
 				type: 'string',
 				default: '',
+				displayOptions: { show: { '/source': ['model'] } },
 				description: 'Replaces the title of the model in this interview',
 			},
 		],
