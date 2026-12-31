@@ -16,6 +16,7 @@ export function fakeContext({
 	mode = 'webhook',
 	continueOnFail = false,
 	staticData = {},
+	type = 'inputLayer',
 	extra = {},
 }: {
 	params?: Record<string, unknown>;
@@ -24,6 +25,7 @@ export function fakeContext({
 	mode?: string;
 	continueOnFail?: boolean;
 	staticData?: IDataObject;
+	type?: string;
 	extra?: Record<string, unknown>;
 }) {
 	const calls: Call[] = [];
@@ -33,7 +35,7 @@ export function fakeContext({
 		getNode: () => ({
 			id: 'node-1',
 			name: 'Input Layer',
-			type: 'inputLayer',
+			type,
 			typeVersion: 1,
 			position: [0, 0],
 			parameters: {},

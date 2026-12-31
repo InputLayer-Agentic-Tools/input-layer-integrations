@@ -154,6 +154,86 @@ describe('Create Interview', () => {
 	});
 });
 
+describe('Create Interview with questions of the step', () => {
+	const questions = [{ type: 'YN', label: 'approved', question: 'Do you approve?' }];
+	const params = {
+		...createParams,
+		model: '',
+		source: 'questions',
+		title: 'Approval',
+		language: 'pt-BR',
+	};
+	const responses = { 'POST /v1/interview_requests': () => ({ id: 5 }) };
+
+	it.each([
+		['typed as text', JSON.stringify(questions), { questions }],
+		['from an expression', questions, { questions }],
+		['in blocks', [{ name: 'Decision', questions }], { blocks: [{ name: 'Decision', questions }] }],
+	])('sends the questions %s', async (_case, value, content) => {
+		const { context, calls } = fakeContext({ params: { ...params, questions: value }, responses });
+		await node.execute.call(context);
+
+		expect(calls).toHaveLength(1);
+		expect(calls[0].body).toEqual({
+			title: 'Approval',
+			language: 'pt-BR',
+			...content,
+			expires_in_hours: 36,
+			respondent: { name: 'Nathan' },
+		});
+	});
+
+	it.each([
+		['[{', 'Questions is not valid JSON'],
+		['{}', 'Questions must be a list with at least one'],
+		['[]', 'Questions must be a list with at least one'],
+	])('refuses %s before it calls the API', async (value, message) => {
+		const { context, calls } = fakeContext({ params: { ...params, questions: value }, responses });
+
+		await expect(node.execute.call(context)).rejects.toMatchObject({ message });
+		expect(calls).toHaveLength(0);
+	});
+
+	it('tells an AI agent what to correct, because n8n would hide the error from it', async () => {
+		const problems = [
+			{ path: 'questions[0].type', issue: 'Invalid type: XX.', fix: 'Use ST or YN.' },
+		];
+		const { context } = fakeContext({
+			type: 'inputLayerTool',
+			params: { ...params, questions },
+			responses: {
+				'POST /v1/interview_requests': () => {
+					throw Object.assign(new Error('Request failed'), {
+						response: { status: 422, data: { message: 'Invalid', problems } },
+					});
+				},
+			},
+		});
+		const [[item]] = await node.execute.call(context);
+
+		expect(item.json).toEqual({
+			error: 'questions[0].type: Invalid type: XX.',
+			fix: 'Use ST or YN.',
+		});
+	});
+
+	it('refuses more than one respondent', async () => {
+		const people = [
+			{ name: 'Ana', email: '' },
+			{ name: 'Bo', email: '' },
+		];
+		const { context, calls } = fakeContext({
+			params: { ...params, questions, 'respondents.respondent': people },
+			responses,
+		});
+
+		await expect(node.execute.call(context)).rejects.toMatchObject({
+			message: 'Questions of this step go to one respondent at a time',
+		});
+		expect(calls).toHaveLength(0);
+	});
+});
+
 describe('Get Interview', () => {
 	it.each([
 		['manual', { preview: 'true' }],

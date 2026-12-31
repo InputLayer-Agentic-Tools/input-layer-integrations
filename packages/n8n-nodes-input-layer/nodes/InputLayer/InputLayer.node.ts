@@ -34,13 +34,62 @@ async function getInterview(
 	return await apiRequest(context, 'GET', interviewPath(id), { qs, itemIndex });
 }
 
+/** The field has a text when it is typed, and a list when it comes from an expression or an AI agent. */
+function questionsFrom(context: IExecuteFunctions, itemIndex: number): IDataObject {
+	let list = context.getNodeParameter('questions', itemIndex) as string | IDataObject[];
+	if (typeof list === 'string') {
+		try {
+			list = JSON.parse(list) as IDataObject[];
+		} catch (error) {
+			throw new NodeOperationError(context.getNode(), 'Questions is not valid JSON', {
+				description: (error as Error).message,
+				itemIndex,
+			});
+		}
+	}
+	if (!Array.isArray(list) || !list.length) {
+		throw new NodeOperationError(context.getNode(), 'Questions must be a list with at least one', {
+			description: 'Send [{ "type": "ST", "label": "name", "question": "What is your name?" }].',
+			itemIndex,
+		});
+	}
+	return list.every((item) => Array.isArray(item?.questions))
+		? { blocks: list }
+		: { questions: list };
+}
+
+/** What the person is asked: a published model, or questions of this step. */
+async function contentOf(context: IExecuteFunctions, itemIndex: number): Promise<IDataObject> {
+	if (context.getNodeParameter('source', itemIndex, 'model') === 'questions') {
+		return {
+			title: context.getNodeParameter('title', itemIndex) as string,
+			language: context.getNodeParameter('language', itemIndex) as string,
+			...questionsFrom(context, itemIndex),
+		};
+	}
+
+	const modelId = context.getNodeParameter('model', itemIndex, '', {
+		extractValue: true,
+	}) as string;
+	const values = context.getNodeParameter(
+		'initialValues.value',
+		itemIndex,
+		null,
+	) as IDataObject | null;
+	const content: IDataObject = { model_id: Number(modelId) };
+	if (values && Object.keys(values).length) {
+		const model = await apiRequest<ModelDetails>(context, 'GET', `/models/${modelId}`, {
+			itemIndex,
+		});
+		content.initial_values = initialValuesFor(model, values);
+	}
+	return content;
+}
+
 async function createInterview(
 	context: IExecuteFunctions,
 	itemIndex: number,
 ): Promise<IDataObject> {
-	const modelId = context.getNodeParameter('model', itemIndex, '', {
-		extractValue: true,
-	}) as string;
 	const people = context.getNodeParameter('respondents.respondent', itemIndex, []) as Array<{
 		name: string;
 		email: string;
@@ -50,27 +99,28 @@ async function createInterview(
 		throw new NodeOperationError(context.getNode(), 'Add at least one respondent', { itemIndex });
 	}
 
+	const content = await contentOf(context, itemIndex);
+	if (respondents.length > 1 && !content.model_id) {
+		throw new NodeOperationError(
+			context.getNode(),
+			'Questions of this step go to one respondent at a time',
+			{
+				description: 'To ask several people the same questions, use one item for each.',
+				itemIndex,
+			},
+		);
+	}
+
 	const unit = context.getNodeParameter('expiryUnit', itemIndex) as string;
-	const values = context.getNodeParameter(
-		'initialValues.value',
-		itemIndex,
-		null,
-	) as IDataObject | null;
 	const extra = context.getNodeParameter('additionalFields', itemIndex, {}) as IDataObject;
 	const body: IDataObject = {
-		model_id: Number(modelId),
+		...Object.fromEntries(Object.entries(extra).filter(([, value]) => value !== '')),
+		...content,
 		[`expires_in_${unit}`]: context.getNodeParameter('expiresAfter', itemIndex) as number,
 		...(respondents.length > 1
 			? { interviews: respondents.map((respondent) => ({ respondent })) }
 			: { respondent: respondents[0] }),
-		...Object.fromEntries(Object.entries(extra).filter(([, value]) => value !== '')),
 	};
-	if (values && Object.keys(values).length) {
-		const model = await apiRequest<ModelDetails>(context, 'GET', `/models/${modelId}`, {
-			itemIndex,
-		});
-		body.initial_values = initialValuesFor(model, values);
-	}
 	return await apiRequest(context, 'POST', '/interview_requests', { body, itemIndex });
 }
 
@@ -110,6 +160,11 @@ async function findInterviews(
 		page = answer.next_page;
 	}
 	return found.slice(0, limit);
+}
+
+/** n8n adds Tool to the type of a node that an AI agent uses. An error thrown there reaches the agent as an empty answer. */
+function isAgentTool(context: IExecuteFunctions): boolean {
+	return context.getNode().type.endsWith('Tool');
 }
 
 async function runOperation(
@@ -207,8 +262,12 @@ export class InputLayer implements INodeType {
 				const found = await runOperation(this, operation, item);
 				results.push(...found.map((json) => ({ json, pairedItem: { item } })));
 			} catch (error) {
-				if (this.continueOnFail()) {
-					results.push({ json: { error: (error as Error).message }, pairedItem: { item } });
+				if (this.continueOnFail() || isAgentTool(this)) {
+					const { message, description } = error as NodeApiError;
+					results.push({
+						json: { error: message, ...(description ? { fix: description } : {}) },
+						pairedItem: { item },
+					});
 					continue;
 				}
 				if (error instanceof NodeOperationError)
