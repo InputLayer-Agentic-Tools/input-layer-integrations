@@ -69,10 +69,10 @@ npm run build
 
 n8n verifies only packages published by GitHub Actions with provenance, so never publish from your computer.
 
-1. On an up-to-date `main`, run `npm run release` in this folder. It asks for the version, updates the changelog and pushes a tag such as `n8n-v0.2.0`.
+1. On an up-to-date `main`, run `npm run release` in this folder. It asks for the version, updates the changelog and pushes a tag such as `n8n-v1.0.2`.
 2. The tag starts the [Publish n8n nodes](../../.github/workflows/publish.yml) workflow, which tests the package and publishes it on npm.
 
-To publish the version that is already in `package.json`, as in the first release, push its tag instead: `git tag n8n-v0.1.0 && git push origin n8n-v0.1.0`.
+To publish the version that is already in `package.json`, as in the first release, push its tag instead: `git tag n8n-v1.0.1 && git push origin n8n-v1.0.1`.
 
 ## License
 

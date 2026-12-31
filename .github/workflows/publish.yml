@@ -1,4 +1,4 @@
-# Publishes the n8n nodes on npm, with provenance, when a tag such as n8n-v0.2.0 is pushed. The other packages of this
+# Publishes the n8n nodes on npm, with provenance, when a tag such as n8n-v1.0.2 is pushed. The other packages of this
 # repository have their own versions, so the tag has a prefix.
 #
 # Setup, once:
