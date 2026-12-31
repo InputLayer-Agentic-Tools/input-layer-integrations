@@ -24,7 +24,11 @@ export interface ModelDetails {
 
 export type Interview = Record<string, unknown> & { id: number; model_id: number; status: string };
 
-export const isFinished = ({ status }: Interview) => status === 'completed' || status === 'expired';
+export const FINAL_STATUSES = ['completed', 'expired', 'canceled'] as const;
+export type FinalStatus = (typeof FINAL_STATUSES)[number];
+
+export const isFinished = ({ status }: Interview) =>
+	(FINAL_STATUSES as readonly string[]).includes(status);
 
 export const addApiKey: BeforeRequestMiddleware = (request, _z, bundle) => {
 	if (bundle?.authData?.api_key && request.url?.startsWith(BASE_URL)) {

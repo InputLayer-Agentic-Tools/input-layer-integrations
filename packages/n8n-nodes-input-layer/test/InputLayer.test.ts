@@ -170,6 +170,70 @@ describe('Get Interview', () => {
 	});
 });
 
+describe('Cancel Interview', () => {
+	const params = { operation: 'cancel', interviewId: ' 9 ' };
+
+	it('cancels it', async () => {
+		const canceled = { id: 9, status: 'canceled' };
+		const { context } = fakeContext({
+			params,
+			responses: { 'POST /v1/interview_requests/9/cancel': () => canceled },
+		});
+
+		expect(await node.execute.call(context)).toEqual([
+			[{ json: canceled, pairedItem: { item: 0 } }],
+		]);
+	});
+
+	it('explains why it cannot be canceled', async () => {
+		const { context } = fakeContext({
+			params,
+			responses: {
+				'POST /v1/interview_requests/9/cancel': () => {
+					throw Object.assign(new Error('Request failed'), {
+						response: { status: 409, data: { reason: 'completed', message: 'Everyone finished' } },
+					});
+				},
+			},
+		});
+
+		await expect(node.execute.call(context)).rejects.toMatchObject({
+			message: 'Everyone finished',
+		});
+	});
+});
+
+describe('Find Interviews', () => {
+	const pages = {
+		'GET /v1/interview_requests': ({ qs }: { qs?: { page?: number } }) =>
+			qs?.page === 1
+				? { interview_requests: [{ id: 3 }, { id: 2 }], next_page: 2 }
+				: { interview_requests: [{ id: 1 }] },
+	};
+	const find = async (params: object) => {
+		const fake = fakeContext({
+			params: { operation: 'find', ...params },
+			responses: pages as never,
+		});
+		const [items] = await node.execute.call(fake.context);
+		return { ids: items.map(({ json }) => json.id), calls: fake.calls };
+	};
+
+	it('reads only the pages that the limit needs, with the filters', async () => {
+		const { ids, calls } = await find({ limit: 1, status: 'canceled', modelFilter: '7' });
+
+		expect(ids).toEqual([3]);
+		expect(calls.map(({ qs }) => qs)).toEqual([{ page: 1, status: 'canceled', model_id: '7' }]);
+	});
+
+	it('returns every page', async () => {
+		const { ids, calls } = await find({ returnAll: true });
+
+		expect(ids).toEqual([3, 2, 1]);
+		expect(calls.map(({ qs }) => qs)).toEqual([{ page: 1 }, { page: 2 }]);
+	});
+});
+
 describe('Wait for Interview', () => {
 	const params = { operation: 'sendAndWait', interviewId: '9' };
 	const expiresAt = new Date(Date.now() + 86_400_000).toISOString();
@@ -213,8 +277,8 @@ describe('Wait for Interview', () => {
 
 	const notice = (id: number) => ({ getBodyData: () => ({ data: { interview_request_id: id } }) });
 
-	it('continues with the answers', async () => {
-		const interview = { id: 9, status: 'completed' };
+	it.each(['completed', 'expired', 'canceled'])('continues when it is %s', async (status) => {
+		const interview = { id: 9, status };
 		const { context } = fakeContext({
 			params,
 			extra: notice(9),

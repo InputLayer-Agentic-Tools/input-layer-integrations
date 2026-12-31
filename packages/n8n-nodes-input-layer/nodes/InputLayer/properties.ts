@@ -39,10 +39,23 @@ export const properties: INodeProperties[] = [
 		noDataExpression: true,
 		options: [
 			{
+				name: 'Cancel Interview',
+				value: 'cancel',
+				action: 'Cancel an interview',
+				description:
+					'Close the links of an interview that is no longer needed. It cannot be undone.',
+			},
+			{
 				name: 'Create Interview',
 				value: 'create',
 				action: 'Create an interview',
 				description: 'Create an interview for a person and get its link, to send in the next step',
+			},
+			{
+				name: 'Find Interviews',
+				value: 'find',
+				action: 'Find interviews',
+				description: 'List the interviews created with the same API key, without the answers',
 			},
 			{
 				name: 'Get Interview',
@@ -55,7 +68,7 @@ export const properties: INodeProperties[] = [
 				value: WAIT_OPERATION,
 				action: 'Wait for an interview',
 				description:
-					'Pause the workflow until the interview is completed or expires, then get the answers',
+					'Pause the workflow until the interview is completed, expires or is canceled, then get the answers',
 			},
 		],
 		default: 'create',
@@ -170,8 +183,46 @@ export const properties: INodeProperties[] = [
 		default: '',
 		required: true,
 		placeholder: 'e.g. 1234',
-		displayOptions: forOperation('get', WAIT_OPERATION),
+		displayOptions: forOperation('cancel', 'get', WAIT_OPERATION),
 		description: 'The ID that Create Interview returned',
+	},
+	{
+		displayName: 'Return All',
+		name: 'returnAll',
+		type: 'boolean',
+		default: false,
+		displayOptions: forOperation('find'),
+		description: 'Whether to return all results or only up to a given limit',
+	},
+	{
+		displayName: 'Limit',
+		name: 'limit',
+		type: 'number',
+		typeOptions: { minValue: 1 },
+		default: 50,
+		displayOptions: { show: { operation: ['find'], returnAll: [false] } },
+		description: 'Max number of results to return',
+	},
+	{
+		displayName: 'Status',
+		name: 'status',
+		type: 'options',
+		options: [
+			{ name: 'Any', value: '' },
+			{ name: 'Canceled', value: 'canceled' },
+			{ name: 'Completed', value: 'completed' },
+			{ name: 'Expired', value: 'expired' },
+		],
+		default: '',
+		displayOptions: forOperation('find'),
+		description: 'Only the interviews that finished this way',
+	},
+	{
+		...modelLocator,
+		name: 'modelFilter',
+		required: false,
+		displayOptions: forOperation('find'),
+		description: 'Only the interviews of this model. Leave it empty to find all of them.',
 	},
 	{
 		displayName:

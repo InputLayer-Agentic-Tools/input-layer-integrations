@@ -8,7 +8,7 @@ export default defineCreate({
 	display: {
 		label: 'Wait for Interview',
 		description:
-			'Pauses the Zap until an interview is completed or expires, then returns the answers.',
+			'Pauses the Zap until an interview is completed, expires or is canceled, then returns the answers.',
 	},
 	operation: {
 		inputFields: [
