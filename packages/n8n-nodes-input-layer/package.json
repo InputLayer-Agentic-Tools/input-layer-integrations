@@ -34,6 +34,19 @@
 		"dist",
 		"!dist/*.tsbuildinfo"
 	],
+	"publishConfig": {
+		"access": "public"
+	},
+	"release-it": {
+		"git": {
+			"tagName": "n8n-v${version}",
+			"tagMatch": "n8n-v*"
+		}
+	},
+	"auto-changelog": {
+		"tagPrefix": "n8n-v",
+		"appendGitLog": "-- ."
+	},
 	"n8n": {
 		"n8nNodesApiVersion": 1,
 		"strict": true,
